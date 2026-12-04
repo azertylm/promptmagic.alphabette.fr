@@ -2,14 +2,146 @@
  * CataloguePane.tsx — Les 20 idées d'applications responsives utiles à l'humain.
  * Un clic charge l'idée (brief + 3 prompts + maquette) dans l'atelier.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { IDEES_HUMAINES, type IdeeHumaine } from './data';
 import { usePM } from './store';
+import {
+  UNIVERS,
+  chargerAtelier,
+  versIdeeHumaine,
+  type DonneesAtelier,
+} from './atelier';
+
+const PAGE = 48;
+
 
 function ideeFiltre(idee: IdeeHumaine, requete: string): boolean {
   if (!requete) return true;
   const cible = [idee.titre, idee.probleme, idee.domaine, ...idee.fonctions].join(' ').toLowerCase();
   return cible.includes(requete);
+}
+
+
+function AtelierSection() {
+  const { chargerIdee } = usePM();
+  const [donnees, setDonnees] = useState<DonneesAtelier | null>(null);
+  const [erreur, setErreur] = useState(false);
+  const [univers, setUnivers] = useState('tous');
+  const [requete, setRequete] = useState('');
+  const [visibles, setVisibles] = useState(PAGE);
+
+  useEffect(() => {
+    chargerAtelier().then(setDonnees).catch(() => setErreur(true));
+  }, []);
+
+  const liste = useMemo(() => {
+    if (!donnees) return [];
+    const r = requete.trim().toLowerCase();
+    return donnees.idees.filter(
+      (i) =>
+        (univers === 'tous' || i.u === univers) &&
+        (!r || `${i.t} ${i.q} ${i.i} ${i.o} ${i.p}`.toLowerCase().includes(r)),
+    );
+  }, [donnees, univers, requete]);
+
+  useEffect(() => setVisibles(PAGE), [univers, requete]);
+
+  return (
+    <div className="pm-carte">
+      <div className="pm-tete-section">
+        <div>
+          <span className="pm-etiquette">🧰 Atelier d'idées Alphabette</span>
+          <h2 className="pm-titre" style={{ fontSize: '1.25rem', marginTop: '0.5rem' }}>
+            {donnees ? donnees.total.toLocaleString('fr-FR') : '1 440'} idées et leurs prompts
+          </h2>
+          <p className="pm-chapeau">
+            Tous les prompts de l'Atelier d'idées, répartis en 12 univers. Un clic charge l'idée
+            dans l'atelier avec ses 3 prompts.
+          </p>
+        </div>
+        <input
+          className="pm-champ"
+          style={{ maxWidth: '16rem' }}
+          type="search"
+          placeholder="Chercher dans les 1 440 idées…"
+          aria-label="Chercher dans les idées de l'Atelier"
+          value={requete}
+          onChange={(e) => setRequete(e.target.value)}
+        />
+      </div>
+
+      <div className="pm-filtres" role="group" aria-label="Univers de l'Atelier">
+        <button
+          type="button"
+          className={`pm-puce${univers === 'tous' ? ' pm-puce--active' : ''}`}
+          onClick={() => setUnivers('tous')}
+        >
+          Tous
+          {donnees && <span className="pm-puce-compteur">{donnees.total}</span>}
+        </button>
+        {UNIVERS.map((u) => (
+          <button
+            key={u.id}
+            type="button"
+            className={`pm-puce${univers === u.id ? ' pm-puce--active' : ''}`}
+            onClick={() => setUnivers(u.id)}
+          >
+            {u.emoji} {u.nom}
+            {donnees && (
+              <span className="pm-puce-compteur">
+                {donnees.idees.filter((i) => i.u === u.id).length}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+
+      {erreur ? (
+        <div className="pm-vide">L'Atelier n'a pas pu être chargé. Rechargez la page.</div>
+      ) : !donnees ? (
+        <div className="pm-vide">Chargement des 1 440 idées…</div>
+      ) : liste.length === 0 ? (
+        <div className="pm-vide">Aucune idée ne correspond à cette recherche.</div>
+      ) : (
+        <>
+          <div className="pm-idees">
+            {liste.slice(0, visibles).map((c) => {
+              const u = UNIVERS.find((x) => x.id === c.u);
+              return (
+                <button
+                  key={c.n}
+                  type="button"
+                  className="pm-idee"
+                  onClick={() => chargerIdee(versIdeeHumaine(c, donnees.groupes))}
+                >
+                  <div>
+                    <div className="pm-idee-tete">
+                      <span className="pm-idee-badge">
+                        {u?.emoji} #{c.a} · {u?.nom}
+                      </span>
+                    </div>
+                    <h3 className="pm-idee-titre">{c.t}</h3>
+                    <p className="pm-idee-probleme">{c.q}</p>
+                  </div>
+                  <div className="pm-idee-pied">
+                    <span>Charger le prompt</span>
+                    <span aria-hidden="true">↗</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+          {visibles < liste.length && (
+            <div className="pm-boutons" style={{ marginTop: '1rem', justifyContent: 'center' }}>
+              <button type="button" className="pm-bouton" onClick={() => setVisibles((v) => v + PAGE)}>
+                Voir {Math.min(PAGE, liste.length - visibles)} idées de plus ({liste.length - visibles} restantes)
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
 }
 
 export function CataloguePane() {
@@ -174,6 +306,8 @@ export function CataloguePane() {
           </div>
         )}
       </div>
+
+      <AtelierSection />
     </div>
   );
 }
